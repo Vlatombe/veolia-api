@@ -21,9 +21,18 @@ from veolia_api.portals import VEOLIA_PORTALS
 
 PORTAL_HOME = "https://eau.veolia.fr"
 BUNDLE_RE = re.compile(r"/assets/index-[\w-]+\.js")
-CLIENT_ID_RE = re.compile(r'cognitoUserpool([A-Za-z]+)ClientId:"([^"]+)"')
-HOSTNAME_RE = re.compile(r'enum:"([A-Za-z]+)",masterBrand:"[A-Z]+"[^}]*?prd:"([^"]+)"')
-USERPOOL_RE = re.compile(r'cognitoUserpoolId:"([^"]+)"')
+# The bundle has used both double-quoted and backtick-quoted string literals.
+CLIENT_ID_RE = re.compile(
+    r"""cognitoUserpool([A-Za-z]+)ClientId:[`'"]([^`'"]+)[`'"]""",
+)
+# Bundle layout: brand:{enum:UB.Brand,masterBrand:HB.BRAND,
+# userpoolId:Hp.cognitoUserpoolId,clientId:Hp.cognitoUserpoolBrandClientId,
+# paths:{...,prd:`hostname`},...}
+HOSTNAME_RE = re.compile(
+    r"(\w+):\{enum:UB\.\w+,masterBrand:HB\.\w+,userpoolId:Hp\.cognitoUserpoolId,"
+    r"clientId:Hp\.cognitoUserpool(\w+)ClientId,paths:\{[^}]*?prd:`([^`]+)`[^}]*\}",
+)
+USERPOOL_RE = re.compile(r"""cognitoUserpoolId:[`'"]([^`'"]+)[`'"]""")
 
 # The client-id registry names the national brand "VeoliaWaterp"; the
 # hostname registry names the same brand "Veolia". Join keys are lowercased.
@@ -59,7 +68,8 @@ async def main() -> None:
         for brand, client_id in CLIENT_ID_RE.findall(bundle)
     }
     brands = {
-        brand.lower(): (brand, host) for brand, host in HOSTNAME_RE.findall(bundle)
+        brand.lower(): (brand, client_brand, host)
+        for brand, client_brand, host in HOSTNAME_RE.findall(bundle)
     }
     userpools = sorted(set(USERPOOL_RE.findall(bundle)))
     if not client_ids or not brands:
@@ -69,10 +79,12 @@ async def main() -> None:
     print("# Candidate table (paste into veolia_api/portals.py after review):")
     print("VEOLIA_PORTALS: dict[str, VeoliaPortal] = {")
     extracted: dict[str, str] = {}
-    for key in sorted(brands, key=lambda k: _norm_host(brands[k][1])):
-        brand, raw_host = brands[key]
+    for key in sorted(brands, key=lambda k: _norm_host(brands[k][2])):
+        brand, client_brand, raw_host = brands[key]
         host = _norm_host(raw_host)
-        client_id = client_ids.get(key)
+        client_id = client_ids.get(
+            BRAND_ALIASES.get(client_brand.lower(), client_brand.lower()),
+        )
         if client_id is None:
             print(f"    # {brand} ({host}): NO client id found — investigate")
             continue
