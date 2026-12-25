@@ -50,6 +50,12 @@ def test_get_portal_dinan_uses_default_backend():
     assert portal.client_id == "60ou1e3jfbtfo5a5duucf6vu64"
 
 
+def test_get_portal_sobass_uses_default_backend():
+    portal = get_portal("sobass.monespace.eau.veolia.fr")
+    assert portal.backend_url == DEFAULT_BACKEND_URL
+    assert portal.client_id == "433kr2k9n661mnvr0io3g3a3vb"
+
+
 def test_get_portal_unknown_raises():
     with pytest.raises(ValueError, match="Unknown Veolia portal"):
         get_portal("nope.example")
